@@ -21,7 +21,18 @@ df = load_sites(2025)
 df = load_sites([2023, 2024, 2025])
 ```
 
-The returned DataFrame is at `(schooldbn, admission_process, program_code)` grain and includes geocoded coordinates, community district, and program-level admissions data.
+The returned DataFrame is at `(schooldbn, admission_process, program_code)` grain and includes geocoded coordinates, community district, and program-level admissions data. 
+
+
+## Add new year of data
+
+* Housekeeping
+    - Run `git pull origin main`
+    - Run `uv sync`
+* Check `src\nycps_ece_sites\utils\config_paths.py` runs
+* Check if new year of data available on InfoHub School Directory data: [link](https://infohub.nyced.org/reports/admissions-and-enrollment/directory-data).
+* * Open `src\nycps_ece_sites\extract.py`. Add additional year, and make sure that runs. This saves the raw data do the `RAW_DATA_DIR` (defined in the `config.py` script).
+
 
 ## Geo-coding
 

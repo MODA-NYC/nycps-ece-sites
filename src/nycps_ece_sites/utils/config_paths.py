@@ -19,6 +19,9 @@ def find_project_root(start: Path | None = None) -> Path:
     raise FileNotFoundError("Could not find project root (pyproject.toml not found).")
 
 # %%
+YEAR_LIST = list(range(2019, 2027))
+
+# %%
 
 ROOT_DIR = find_project_root()
 DATA_DIR = ROOT_DIR / 'data'

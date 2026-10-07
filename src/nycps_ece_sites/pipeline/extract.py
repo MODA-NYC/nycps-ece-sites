@@ -13,7 +13,7 @@ def get_site_data(print_output: bool = False) -> None:
 
     Source: https://infohub.nyced.org/reports/admissions-and-enrollment/directory-data
     """
-    year_list = [2019, 2020, 2021, 2022, 2023, 2024, 2025]
+    year_list = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
 
     for year in year_list:
 
