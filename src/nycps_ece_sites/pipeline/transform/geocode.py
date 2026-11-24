@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 
 from nycps_ece_sites.utils.config_params import year_list
 from nycps_ece_sites.utils import config_paths
-from nycps_ece_sites.pipeline.transform.address_corrections import REPLACE_ADDRESS_DICTS
+from nycps_ece_sites.pipeline.transform import address_corrections
 
 import argparse
 
@@ -25,15 +25,6 @@ ROOT_DIR = config_paths.ROOT_DIR
 
 # Load .env from project root
 load_dotenv(ROOT_DIR / '.env')
-# %%
-
-if __name__ == '__main__':
-    
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--year', type=int, required=True, help='Year to geocode (e.g. 2025)')
-    args = parser.parse_args()
-    year = args.year
-    df = pd.read_excel(RAW_DIR / f"site_dir_{year}.xlsx")
 
 # %% Set up data to Geocode the new data
 
@@ -60,21 +51,8 @@ response_columns = [
 # address cache: successful API responses keyed on the formatted address
 CACHE_PATH = GEOCODE_DIR / 'address_cache.csv'
 ADDRESS_KEY = ['house_number', 'street_name', 'borough', 'zip']
-# %%'
 
-# run everything mid-program, before running checks (helpful when debugging
-# an additional year of data and running interactively)
-RUN_ALL_FOR_CHECKS = False
-# run checks of geocoded dataframe mid-program. sees if there are missing
-# responses which you can investigate. helpful when debugging an additional
-# year of data and running interactively
-CHECK_ALL = False
-# run the full program for a small dataframe at the end of the program
-RUN_TEST_ONLY = False
-print_output = True
-rand_seed = None
-sample_size = 5
-
+# %%
 def replace_address(df, replace_dict, id_var='id', print_output=False):
     df = df.copy()
     for site, address in replace_dict.items():
@@ -92,12 +70,6 @@ def replace_address(df, replace_dict, id_var='id', print_output=False):
 
     return df
 
-
-if __name__ == '__main__':
-    df_copy = df.copy()
-    df_copy = replace_address(
-        df=df_copy, replace_dict=REPLACE_ADDRESS_DICTS.get(year, {}), 
-        id_var='schooldbn', print_output=True)
 
 # %%
 ## SET UP
@@ -181,10 +153,6 @@ def _00_set_up_geocode_df(df, id_var=['schooldbn'], replace_address_dict={}, pri
 
     return geo_df
 
-if __name__ == '__main__':
-    geo_df = _00_set_up_geocode_df(
-        df, print_output=True,
-        replace_address_dict=REPLACE_ADDRESS_DICTS.get(year, {}))
 
 # %%
 
@@ -280,8 +248,6 @@ def _01_replace_borough(geo_df, print_output=False):
 
     return geo_df
 
-if __name__ == '__main__':
-    geo_df = _01_replace_borough(geo_df, print_output=True)
 
 # %% Zip code
 
@@ -298,9 +264,6 @@ def _02_format_zip(geo_df, print_output=False):
     # check zip code is always 5 numbers
     assert geo_df['zip'].str.fullmatch(r'\d{5}').all()
     return geo_df
-
-if __name__ == '__main__':
-    geo_df = _02_format_zip(geo_df, print_output=True)
 
 
 # %%
@@ -327,9 +290,6 @@ def _format_df(
     geo_df = _02_format_zip(geo_df, print_output=print_output)
     return geo_df
 
-if __name__ == '__main__':
-    geo_df = _format_df(df, print_output=True, replace_address_dict=REPLACE_ADDRESS_DICTS.get(year, {}))
-
 
 # %% Random sample of addresses
 
@@ -347,8 +307,6 @@ def check_address_fmt(geo_df, rand_seed=None, sample_size=5):
     print_df = geo_df[['id', 'address', 'house_number', 'street_name', 'borough', 'zip']].sample(sample_size, random_state=rand_seed)
     print(tabulate(print_df, headers='keys', showindex=False))
 
-if __name__ == '__main__':
-    check_address_fmt(geo_df, rand_seed=2, sample_size=5)
 
 # %%
 
@@ -400,16 +358,6 @@ def geocode_address(row, return_all=False, print_errors=False, session=None):
         if print_errors:
             print(f"Geocoding request error for address '{row['address']}': {str(e)}")
         return pd.Series(result)
-
-if __name__ == '__main__':
-    test_df = geo_df.sample(5, random_state=2)
-    print(tabulate(test_df[['house_number', 'street_name', 'borough', 'zip']], headers='keys', showindex=False))
-
-    response = geocode_address(test_df.iloc[0], return_all=True)
-
-    test_df = geocode_df(test_df, use_cache=False, print_errors=True)
-    print_df = test_df[['house_number', 'street_name', 'borough', 'zip'] + response_columns]
-    print(tabulate(print_df, headers='keys', showindex=False))
 
 
 # %%
@@ -510,137 +458,79 @@ def find_failures(geo_df):
     Return rows of a geocoded dataframe with no latitude, with the API message.
     Use this to decide which addresses need a correction in address_corrections.py.
     """
-    cols = [c for c in ['id', 'address'] + ADDRESS_KEY + ['message'] if c in geo_df.columns]
+    cols = [c for c in ['id', 'schooldbn', 'address'] + ADDRESS_KEY + ['message'] if c in geo_df.columns]
     return geo_df.loc[geo_df['latitude'].isna(), cols]
+
 
 def print_geocode_df(df, sample_size=5, random_state=None):
     print_df = df.sample(sample_size, random_state=random_state)
 
     print(tabulate(print_df[['house_number', 'street_name', 'borough', 'zip'] + response_columns], headers='keys', showindex=False))
 
-if __name__ == '__main__':
-    test_df = geo_df.sample(5, random_state=2)
-    test_df = geocode_df(test_df)
-
-    print_geocode_df(test_df)
-
-
-# %% Run everything
-if __name__ == '__main__':
-    if RUN_ALL_FOR_CHECKS:
-        geo_df = geocode_df(geo_df, print_output=True)
-
-# %% Check failures
-# To fix a failure: add a correction to address_corrections.py, then re-run this
-# cell. Only failed addresses are sent to the API; everything else is cached.
-if __name__ == '__main__':
-    if CHECK_ALL:
-        import importlib
-        from nycps_ece_sites.pipeline.transform import address_corrections
-        importlib.reload(address_corrections)
-
-        geo_df = _format_df(
-            df, replace_address_dict=address_corrections.REPLACE_ADDRESS_DICTS.get(year, {}))
-        geo_df = geocode_df(geo_df, print_output=True, print_errors=True)
-        failures_df = find_failures(geo_df)
-        print(tabulate(failures_df, headers='keys'))
-
-# %% Debug a single failed address: print the full API response and the site url
-if __name__ == '__main__':
-    if CHECK_ALL:
-        if len(failures_df) > 0:
-            check_row = failures_df.iloc[0]
-            response = geocode_address(check_row, return_all=True)
-            for key, value in response['address'].items():
-                print(f'{key}: {value}')
-            print(df.loc[df['schooldbn'] == check_row['id'], ['schooldbn', 'address', 'url']])
-
-
-# # %%
-
-# def geocode_site_data(
-#         df, id_var='schooldbn', replace_address_dict=None,
-#         print_output=False, save_path=None
-#     ):
-#     """
-#     Format and geocode a site directory dataframe.
-
-#     Parameters:
-#     - df: raw site directory dataframe
-#     - id_var: column to use as unique site identifier
-#     - replace_address_dict: dict of address corrections (keyed by site id)
-#     - print_output: whether to print progress
-#     - save_path: if provided, save the geocoded dataframe to this path
-
-#     Returns:
-#     - geo_df: geocoded dataframe with id, address, and geocode columns
-#     """
-#     geo_df = _format_df(
-#         df, print_output=print_output,
-#         id_var=id_var, replace_address_dict=replace_address_dict)
-
-#     if print_output:
-#         print('\nGeocoding addresses...')
-#     geo_df = geocode_df(geo_df, print_errors=False)
-
-#     # rename variable for merging back into original site directory dataframe
-#     geo_df.rename(columns={'id': 'schooldbn'}, inplace=True)
-
-#     if save_path is not None:
-#         geo_df.to_csv(save_path, index=False)
-#         if print_output:
-#             print(f"\nSaved geocoded data to {save_path}")
-
-#     return geo_df
-
-
-# def merge_geocode(df, geo_df, id_var='schooldbn'):
-#     """
-#     Merge geocoded data back onto the original site directory dataframe.
-
-#     Parameters:
-#     - df: original site directory dataframe; contains id_var `schooldbn`
-#     - id_var: column used as unique site identifier in original site df
-#     - geo_df: geocoded dataframe (output of geocode_site_data; contains `id`)
-
-#     Returns:
-#     - merge_df: merged dataframe
-#     """
-#     merge_df = pd.merge(
-#         left=df,
-#         right=geo_df,
-#         left_on=id_var,
-#         right_on=id_var,
-#         how='outer',
-#         validate='m:1',
-#         indicator=True
-#     )
-
-#     assert (merge_df['_merge'] == 'both').all()
-#     merge_df.drop(columns=['_merge'], inplace=True)
-
-#     return merge_df
-
-
-# if __name__ == '__main__':
-#     if RUN_TEST_ONLY:
-#         test_df = df.sample(5, random_state=2)
-#         test_geo_df = geocode_site_data(
-#             test_df, replace_address_dict=REPLACE_ADDRESS_DICTS.get(year, {}), print_output=True,
-#             # save_path=GEOCODE_DIR / f'site_dir_geo_{year}.csv'
-#         )
-#     else:
-#         geo_df = geocode_site_data(
-#             df, replace_address_dict=REPLACE_ADDRESS_DICTS.get(year, {}), print_output=True,
-#             save_path=GEOCODE_DIR / f'site_dir_geo_{year}.csv')
-    
-
-#     # %%
-
-# if __name__ == '__main__':
-#     if RUN_TEST_ONLY:
-#         merge_df = merge_geocode(test_df, test_geo_df)
-#     else:
-#         merge_df = merge_geocode(df, geo_df)
 
 # %%
+def geocode_site_data(
+        year, refresh=False, max_workers=8, sample_size=None,
+        print_output=False, print_errors=False, cache_path=CACHE_PATH
+    ):
+    """
+    Format and geocode the raw site directory for a given year, and save to
+    data/geocode/site_dir_geo_{year}.csv.
+
+    Parameters:
+    - year: year of the raw site directory to geocode (e.g. 2026)
+    - refresh: if True, ignore cached responses and call the API for every address
+    - max_workers: number of parallel API calls
+    - sample_size: if set, geocode a random sample of this many addresses and
+      do NOT save (for quick checks)
+    - print_output: whether to print progress
+    - print_errors: whether to print API error messages as they occur
+    - cache_path: path to the address cache csv
+
+    Returns:
+    - geo_df: geocoded dataframe (one row per schooldbn), including a `message`
+      column; use find_failures(geo_df) to see addresses that did not geocode
+    """
+    df = pd.read_excel(RAW_DIR / f'site_dir_{year}.xlsx')
+    # looked up at call time so importlib.reload(address_corrections) takes effect
+    replace_address_dict = address_corrections.REPLACE_ADDRESS_DICTS.get(year, {})
+    geo_df = _format_df(df, print_output=print_output, replace_address_dict=replace_address_dict)
+
+    if sample_size is not None:
+        geo_df = geo_df.sample(sample_size)
+
+    if print_output:
+        print(f'\nGeocoding {len(geo_df):,} addresses for {year}...')
+    geo_df = geocode_df(
+        geo_df, refresh=refresh, max_workers=max_workers, cache_path=cache_path,
+        print_output=print_output, print_errors=print_errors)
+
+    # rename variable for merging back into original site directory dataframe
+    geo_df = geo_df.rename(columns={'id': 'schooldbn'})
+
+    if sample_size is None:
+        save_path = GEOCODE_DIR / f'site_dir_geo_{year}.csv'
+        geo_df.to_csv(save_path, index=False)
+        if print_output:
+            print(f'Saved geocoded data to {save_path}')
+
+    return geo_df
+
+
+# %%
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='Geocode site directory addresses.')
+    parser.add_argument('--year', type=int, nargs='+', required=True, help='Year(s) to geocode (e.g. 2026)')
+    parser.add_argument('--refresh', action='store_true', help='Ignore cached responses and call the API for every address')
+    parser.add_argument('--max-workers', type=int, default=8, help='Number of parallel API calls')
+    parser.add_argument('--sample-size', type=int, default=None, help='Geocode a random sample only; does not save')
+    args = parser.parse_args()
+
+    for year in args.year:
+        geo_df = geocode_site_data(
+            year, refresh=args.refresh, max_workers=args.max_workers,
+            sample_size=args.sample_size, print_output=True)
+        failures_df = find_failures(geo_df)
+        if len(failures_df) > 0:
+            print(f'\nFailures for {year}:')
+            print(tabulate(failures_df, headers='keys', showindex=False))
