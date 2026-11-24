@@ -25,7 +25,9 @@ def get_site_data(
             f"/fall-{year}---es-directory-data.xlsx"
         )
 
-        raw_df = pd.read_excel(get_url)
+        # newer files (2026+) have Notes / Data Dictionary sheets before Data
+        sheets = pd.read_excel(get_url, sheet_name=None)
+        raw_df = sheets['Data'] if 'Data' in sheets else next(iter(sheets.values()))
 
         save_path = RAW_DIR / f"site_dir_{year}.xlsx"
 
