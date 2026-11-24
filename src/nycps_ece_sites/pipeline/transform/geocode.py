@@ -3,6 +3,7 @@ import pandas as pd
 import random
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 import truststore
@@ -351,7 +352,7 @@ if __name__ == '__main__':
 
 # %%
 
-def geocode_address(row, return_all=False, print_errors=False):
+def geocode_address(row, return_all=False, print_errors=False, session=None):
     """
     Call Geoclient v2 address endpoint.
     Borough can be full name (e.g. 'BROOKLYN') or code ('BK', 'MN', 'BX', 'QN', 'SI').
@@ -359,6 +360,9 @@ def geocode_address(row, return_all=False, print_errors=False):
 
     If print_errors is True, will print any error messages returned by the API 
     for debugging purposes.
+
+    Returns response_columns plus `message` (the API error message, if any).
+    `session` is an optional requests.Session to reuse connections.
     """
 
     params = {
@@ -368,8 +372,9 @@ def geocode_address(row, return_all=False, print_errors=False):
         "zip": row['zip'],
     }
 
+    getter = session if session is not None else requests
     try:
-        response = requests.get(BASE_URL, headers=_get_headers(), params=params, timeout=10)
+        response = getter.get(BASE_URL, headers=_get_headers(), params=params, timeout=10)
         response.raise_for_status()
         data = response.json()
 
@@ -385,11 +390,13 @@ def geocode_address(row, return_all=False, print_errors=False):
         
         # build result dynamically from response_columns
         result = {col: address_data.get(col) for col in response_columns}
+        result['message'] = message
 
         return pd.Series(result)
 
     except requests.exceptions.RequestException as e:
         result = {col: None for col in response_columns}
+        result['message'] = str(e)
         if print_errors:
             print(f"Geocoding request error for address '{row['address']}': {str(e)}")
         return pd.Series(result)
@@ -400,7 +407,7 @@ if __name__ == '__main__':
 
     response = geocode_address(test_df.iloc[0], return_all=True)
 
-    test_df[response_columns] = test_df.apply(geocode_address, axis=1, print_errors=True)
+    test_df = geocode_df(test_df, use_cache=False, print_errors=True)
     print_df = test_df[['house_number', 'street_name', 'borough', 'zip'] + response_columns]
     print(tabulate(print_df, headers='keys', showindex=False))
 
@@ -423,9 +430,24 @@ def save_cache(cache_df, cache_path=CACHE_PATH):
     cache_df.to_csv(cache_path, index=False)
 
 
+def _geocode_rows(df, print_errors=False, max_workers=8):
+    """
+    Call the API for each row of df in parallel.
+    Returns a dataframe of response_columns + `message`, indexed like df.
+    """
+    cols = response_columns + ['message']
+    with requests.Session() as session, ThreadPoolExecutor(max_workers=max_workers) as executor:
+        results = list(executor.map(
+            lambda row: geocode_address(row, print_errors=print_errors, session=session),
+            [row for _, row in df.iterrows()]
+        ))
+    return pd.DataFrame([r.to_dict() for r in results], index=df.index, columns=cols)
+
+
 def geocode_df(
         df, print_errors=False, response_columns=response_columns,
-        use_cache=True, refresh=False, cache_path=CACHE_PATH, print_output=False
+        use_cache=True, refresh=False, cache_path=CACHE_PATH, print_output=False,
+        max_workers=8
     ):
     """
     Geocode a dataframe of addresses using the Geoclient API.
@@ -440,13 +462,16 @@ def geocode_df(
       address; new responses still overwrite the cache
     - cache_path: path to the address cache csv
     - print_output: whether to print cache hit/miss counts
+    - max_workers: number of parallel API calls
 
     Returns:
-    - df: dataframe with geocoded address information
+    - df: dataframe with geocoded address information, plus a `message` column
+      with the API error message for rows that were sent to the API (not cached)
     """
     df = df.copy()
+    cols = response_columns + ['message']
     if not use_cache:
-        df[response_columns] = df.apply(geocode_address, axis=1, print_errors=print_errors)
+        df[cols] = _geocode_rows(df, print_errors=print_errors, max_workers=max_workers)
         return df
 
     cache_df = load_cache(cache_path)
@@ -457,14 +482,15 @@ def geocode_df(
         lookup_df[ADDRESS_KEY + response_columns], on=ADDRESS_KEY, how='left')
     cached.index = df.index
     df[response_columns] = cached[response_columns].astype(object)
+    df['message'] = None
 
     # call the API for anything not in the cache
     miss = df['latitude'].isna()
     if print_output:
         print(f'Cache hits: {(~miss).sum()}, API calls: {miss.sum()}')
     if miss.any():
-        df.loc[miss, response_columns] = df.loc[miss].apply(
-            geocode_address, axis=1, print_errors=print_errors)
+        df.loc[miss, cols] = _geocode_rows(
+            df.loc[miss], print_errors=print_errors, max_workers=max_workers)
 
         # cache successful responses only
         new_df = df.loc[miss & df['latitude'].notna(), ADDRESS_KEY + response_columns]
@@ -473,7 +499,19 @@ def geocode_df(
                 new_df = pd.concat([cache_df, new_df], ignore_index=True)
             save_cache(new_df, cache_path)
 
+    if print_output:
+        print(f'Failures (no latitude): {df["latitude"].isna().sum()}')
+
     return df
+
+
+def find_failures(geo_df):
+    """
+    Return rows of a geocoded dataframe with no latitude, with the API message.
+    Use this to decide which addresses need a correction in address_corrections.py.
+    """
+    cols = [c for c in ['id', 'address'] + ADDRESS_KEY + ['message'] if c in geo_df.columns]
+    return geo_df.loc[geo_df['latitude'].isna(), cols]
 
 def print_geocode_df(df, sample_size=5, random_state=None):
     print_df = df.sample(sample_size, random_state=random_state)
@@ -490,81 +528,32 @@ if __name__ == '__main__':
 # %% Run everything
 if __name__ == '__main__':
     if RUN_ALL_FOR_CHECKS:
-        geo_df = geocode_df(geo_df)
+        geo_df = geocode_df(geo_df, print_output=True)
 
-# %%
-
-if __name__ == '__main__':
-
-    # find missing geocodes
-    if CHECK_ALL: 
-        check_df = geo_df.loc[geo_df['latitude'].isna()].copy()
-        check_df = geo_df.loc[geo_df['latitude'].isna()]
-
-
-
-# %% When refreshing address replace dict, start here
-
-if __name__ == '__main__':
-
-    if CHECK_ALL: 
-        if len(check_df) > 0:
-            check_df = replace_address(
-                df=check_df, id_var='schooldbn', 
-                replace_dict=REPLACE_ADDRESS_DICTS.get(year, {}), print_output=True)
-
-            check_df = _00_set_up_geocode_df(check_df, id_var=['schooldbn'])
-            check_df = _01_replace_borough(check_df, print_output=True)
-            check_df = _02_format_zip(check_df, print_output=True)
-            check_df = geocode_df(check_df, print_errors=True)
-
-# %%
+# %% Check failures
+# To fix a failure: add a correction to address_corrections.py, then re-run this
+# cell. Only failed addresses are sent to the API; everything else is cached.
 if __name__ == '__main__':
     if CHECK_ALL:
-        # repeat the process
-        if len(check_df) > 0:
-            check_df = check_df.loc[check_df['latitude'].isna()]
-            check_df.drop(columns=response_columns, inplace=True)
-            if len(check_df) > 0:
-                check_df = geocode_df(check_df, print_errors=True)
-            else:
-                print('`check_df` has 0 obs.')
-# %%
+        import importlib
+        from nycps_ece_sites.pipeline.transform import address_corrections
+        importlib.reload(address_corrections)
 
+        geo_df = _format_df(
+            df, replace_address_dict=address_corrections.REPLACE_ADDRESS_DICTS.get(year, {}))
+        geo_df = geocode_df(geo_df, print_output=True, print_errors=True)
+        failures_df = find_failures(geo_df)
+        print(tabulate(failures_df, headers='keys'))
+
+# %% Debug a single failed address: print the full API response and the site url
 if __name__ == '__main__':
     if CHECK_ALL:
-        if len(check_df) > 0:
-            # try and debug individual addr esses
-            check_row = check_df.iloc[0]
-            # check_row = check_df.loc[167]
-            param_check = {
-                'houseNumber': check_row['house_number'], 'street': check_row['street_name'], 
-                'borough': check_row['borough'], 'zip': check_row['zip']
-            }
-            # param_check = {
-            #     'houseNumber': '3301', 'street': 'BROADWAY', 
-            #     'borough': 'manhattan', 'zip': '10031'  
-            # }
-            response = requests.get(
-                BASE_URL, headers=_get_headers(), params=param_check, timeout=10)
-            for key, value in response.json()['address'].items():
+        if len(failures_df) > 0:
+            check_row = failures_df.iloc[0]
+            response = geocode_address(check_row, return_all=True)
+            for key, value in response['address'].items():
                 print(f'{key}: {value}')
-
-
-            # df.loc[df['schooldbn'] == '17KBSP', ['address', 'url']]
-            # df.loc[df['schooldbn'] == '24Q019', ['address', 'url']]
-            # df.loc[df['schooldbn'] == '24Z123', ['address', 'url']]
-            # df.loc[df['schooldbn'] == '24Z125', ['address', 'url']]
-            # df.loc[df['schooldbn'] == '26QAJX', ['schooldbn', 'address', 'url']]
-            # df.loc[df['schooldbn'] == '26QBCR', ['schooldbn', 'address', 'url']]
-            # df.loc[df['schooldbn'] == '27H097', ['schooldbn', 'address', 'url']]
-            # df.loc[df['schooldbn'] == '27H110', ['schooldbn', 'address', 'url']]
-            # df.loc[df['schooldbn'] == '28G999', ['schooldbn', 'address', 'url']]
-            # df.loc[df['schooldbn'] == '29QAXD', ['schooldbn', 'address', 'url']]
-            # df.loc[df['schooldbn'] == '29QAXQ', ['schooldbn', 'address', 'url']]
-            # df.loc[df['schooldbn'] == '30H100', ['schooldbn', 'address', 'url']]
-            # df.loc[df['schooldbn'] == '05MAWW', ['schooldbn', 'address', 'url']]
-            df.loc[df['schooldbn'] == '08G778', ['schooldbn', 'address', 'url']]
+            print(df.loc[df['schooldbn'] == check_row['id'], ['schooldbn', 'address', 'url']])
 
 
 # # %%
