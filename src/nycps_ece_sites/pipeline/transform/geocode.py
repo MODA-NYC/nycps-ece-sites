@@ -55,6 +55,10 @@ response_columns = [
     'communityDistrict',
     'communitySchoolDistrict'
 ]
+
+# address cache: successful API responses keyed on the formatted address
+CACHE_PATH = GEOCODE_DIR / 'address_cache.csv'
+ADDRESS_KEY = ['house_number', 'street_name', 'borough', 'zip']
 # %%'
 
 # run everything mid-program, before running checks (helpful when debugging
@@ -402,7 +406,27 @@ if __name__ == '__main__':
 
 
 # %%
-def geocode_df(df, print_errors=False, response_columns=response_columns):
+def load_cache(cache_path=CACHE_PATH):
+    """
+    Load the address cache. Returns an empty dataframe if no cache exists.
+    """
+    if not cache_path.exists():
+        return pd.DataFrame(columns=ADDRESS_KEY + response_columns)
+    return pd.read_csv(cache_path, dtype={col: str for col in ADDRESS_KEY})
+
+
+def save_cache(cache_df, cache_path=CACHE_PATH):
+    """
+    Save the address cache, keeping the most recent response for each address.
+    """
+    cache_df = cache_df.drop_duplicates(subset=ADDRESS_KEY, keep='last')
+    cache_df.to_csv(cache_path, index=False)
+
+
+def geocode_df(
+        df, print_errors=False, response_columns=response_columns,
+        use_cache=True, refresh=False, cache_path=CACHE_PATH, print_output=False
+    ):
     """
     Geocode a dataframe of addresses using the Geoclient API.
 
@@ -410,11 +434,45 @@ def geocode_df(df, print_errors=False, response_columns=response_columns):
     - df: dataframe with columns for house_number, street_name, borough, and zip
     - print_errors: if True, will print any error messages returned by the API for debugging
     - response_columns: list of columns to include in the geocoded dataframe
+    - use_cache: if True, look up addresses in the address cache before calling
+      the API, and add new successful responses to the cache
+    - refresh: if True, ignore cached responses and call the API for every
+      address; new responses still overwrite the cache
+    - cache_path: path to the address cache csv
+    - print_output: whether to print cache hit/miss counts
 
     Returns:
     - df: dataframe with geocoded address information
     """
-    df[response_columns] = df.apply(geocode_address, axis=1, print_errors=print_errors)
+    df = df.copy()
+    if not use_cache:
+        df[response_columns] = df.apply(geocode_address, axis=1, print_errors=print_errors)
+        return df
+
+    cache_df = load_cache(cache_path)
+    lookup_df = cache_df.iloc[0:0] if refresh else cache_df
+
+    # fill from cache
+    cached = df[ADDRESS_KEY].merge(
+        lookup_df[ADDRESS_KEY + response_columns], on=ADDRESS_KEY, how='left')
+    cached.index = df.index
+    df[response_columns] = cached[response_columns].astype(object)
+
+    # call the API for anything not in the cache
+    miss = df['latitude'].isna()
+    if print_output:
+        print(f'Cache hits: {(~miss).sum()}, API calls: {miss.sum()}')
+    if miss.any():
+        df.loc[miss, response_columns] = df.loc[miss].apply(
+            geocode_address, axis=1, print_errors=print_errors)
+
+        # cache successful responses only
+        new_df = df.loc[miss & df['latitude'].notna(), ADDRESS_KEY + response_columns]
+        if len(new_df) > 0:
+            if len(cache_df) > 0:
+                new_df = pd.concat([cache_df, new_df], ignore_index=True)
+            save_cache(new_df, cache_path)
+
     return df
 
 def print_geocode_df(df, sample_size=5, random_state=None):
