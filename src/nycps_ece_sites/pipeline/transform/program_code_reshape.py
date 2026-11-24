@@ -38,9 +38,10 @@ def reshape_by_program_code(df, print_output=False):
         # Rename map contains entries like the following for program code 1:
         # admissionsmethod_prog1: admissionsmethod
         # priority4_prog1: priority4
+        # sorted so column order is deterministic across runs
         rename_map = {
             f'{stub}{suffix}': stub
-            for stub in stubs
+            for stub in sorted(stubs)
             if f'{stub}{suffix}' in df.columns
         }
         
