@@ -1,13 +1,14 @@
 # %%
 import pandas as pd
 
+from nycps_ece_sites.utils.config_params import year_list
 from nycps_ece_sites.utils import config_paths
 from nycps_ece_sites.pipeline.transform.merge_geo import merge_geo
 from nycps_ece_sites.pipeline.transform.program_code_reshape import reshape_by_program_code
 
 TRANSFORMED_DIR = config_paths.TRANSFORMED_DIR
 
-YEARS = [2019, 2020, 2021, 2022, 2023, 2024, 2025]
+YEARS = year_list
 
 # %%
 

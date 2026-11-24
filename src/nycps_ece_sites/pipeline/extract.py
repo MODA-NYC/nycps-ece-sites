@@ -1,19 +1,22 @@
 # %%
 import pandas as pd
 
+from nycps_ece_sites.utils.config_params import year_list
 from nycps_ece_sites.utils import config_paths
 
 RAW_DIR = config_paths.RAW_DATA_DIR
 # %%
 
-def get_site_data(print_output: bool = False) -> None:
+def get_site_data(
+        year_list: list[int] = year_list, 
+        print_output: bool = False
+    ) -> None:
     """
     Get the site data for the specified years and save it to the raw data 
     directory.
 
     Source: https://infohub.nyced.org/reports/admissions-and-enrollment/directory-data
     """
-    year_list = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
 
     for year in year_list:
 
@@ -34,5 +37,6 @@ def get_site_data(print_output: bool = False) -> None:
 # %%
 
 if __name__ == "__main__":
-    get_site_data(print_output=True)
+    get_site_data(year_list=[2019, 2020, 2021, 2022, 2023], print_output=True)
+    get_site_data(year_list=[2024, 2025, 2026], print_output=True)
 # %%

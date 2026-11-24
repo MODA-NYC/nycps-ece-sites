@@ -9,6 +9,7 @@ import truststore
 truststore.inject_into_ssl()
 from dotenv import load_dotenv
 
+from nycps_ece_sites.utils.config_params import year_list
 from nycps_ece_sites.utils import config_paths
 
 import argparse

@@ -1,6 +1,7 @@
 # %%
 import pandas as pd
 
+from nycps_ece_sites.utils.config_params import year_list
 from nycps_ece_sites.utils import config_paths
 
 GEOCODE_DIR = config_paths.GEOCODE_DIR
@@ -11,7 +12,7 @@ GEO_COLS = [
     'latitude', 'longitude', 'xCoordinate', 'yCoordinate', 'communityDistrict',
 ]
 
-
+# %%
 def merge_geo(year, print_output=False):
     """
     Merge geocoded data for a given year onto a site directory dataframe.
@@ -52,6 +53,7 @@ def merge_geo(year, print_output=False):
 # %%
 
 if __name__ == '__main__':
-    merge_geo('2019', print_output=True)
+    for year in year_list:
+        merge_geo(year, print_output=True)
 
 # %%

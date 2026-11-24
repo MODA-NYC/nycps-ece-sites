@@ -1,11 +1,12 @@
 # %%
 from pathlib import Path
 
+from nycps_ece_sites.utils.config_params import year_list
 import pandas as pd
 
 _TRANSFORMED_DIR = Path(__file__).parent.parent / 'data' / 'transformed'
 
-YEARS = [2019, 2020, 2021, 2022, 2023, 2024, 2025]
+YEARS = year_list
 
 # %%
 

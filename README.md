@@ -31,8 +31,8 @@ The returned DataFrame is at `(schooldbn, admission_process, program_code)` grai
     - Run `uv sync`
 * Check `src\nycps_ece_sites\utils\config_paths.py` runs
 * Check if new year of data available on InfoHub School Directory data: [link](https://infohub.nyced.org/reports/admissions-and-enrollment/directory-data).
-* * Open `src\nycps_ece_sites\extract.py`. Add additional year, and make sure that runs. This saves the raw data do the `RAW_DATA_DIR` (defined in the `config.py` script).
-
+* Open `src\nycps_ece_sites\config_params.py`. Add additional year to `year_list`.
+* Open `src\nycps_ece_sites\config_path.py`, and make sure that runs. This saves the raw data do the `RAW_DATA_DIR`.
 
 ## Geo-coding
 
