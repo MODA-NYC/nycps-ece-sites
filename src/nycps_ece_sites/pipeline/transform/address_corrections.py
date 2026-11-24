@@ -137,6 +137,11 @@ replace_address_dict_2024 = {
         '54-25 101 STREET, NEW YORK, NY 11368':
         '54-25 101st STREET, QUEENS, NY 11368'
     },
+    # https://www.myschools.nyc/en/schools/pre-k/59930
+    '24Z124': {
+        '104-04 CORONA AVENUE, NEW YORK, NY 11368':
+        '104-04 CORONA AVENUE, QUEENS, NY 11368'
+    },
     '24Z125': {
         '108-18 ROOSEVELT AVENUE, NEW YORK, NY 11368':
         '108-18 ROOSEVELT AVENUE, QUEENS, NY 11368'
