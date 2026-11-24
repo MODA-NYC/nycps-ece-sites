@@ -69,6 +69,23 @@ def test_find_failures(fake_api, address_df, tmp_path):
     assert list(failures['message']) == ['NOT FOUND']
 
 
+def test_geocode_df_mixed_cache_keeps_int_columns(monkeypatch, address_df, tmp_path):
+    """Cached + new API rows should round-trip through csv as ints, like the API alone."""
+    def fake_geocode_address(row, return_all=False, print_errors=False, session=None):
+        result = {col: '0989802' for col in geocode.response_columns}
+        result['latitude'] = '40.1'
+        result['message'] = None
+        return pd.Series(result)
+
+    monkeypatch.setattr(geocode, 'geocode_address', fake_geocode_address)
+    cache_path = tmp_path / 'cache.csv'
+    geocode_df(address_df.iloc[:1], cache_path=cache_path)
+    result = geocode_df(address_df, cache_path=cache_path)
+
+    result.to_csv(tmp_path / 'geo.csv', index=False)
+    assert pd.read_csv(tmp_path / 'geo.csv')['xCoordinate'].dtype == 'int64'
+
+
 def test_geocode_site_data_saves_only_full_run(fake_api, raw_site_df, tmp_path, monkeypatch):
     year = 1900
     raw_site_df.to_excel(tmp_path / f'site_dir_{year}.xlsx', index=False)

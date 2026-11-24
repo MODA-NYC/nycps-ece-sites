@@ -364,10 +364,12 @@ def geocode_address(row, return_all=False, print_errors=False, session=None):
 def load_cache(cache_path=CACHE_PATH):
     """
     Load the address cache. Returns an empty dataframe if no cache exists.
+    Read as strings to match raw API responses, so geocoded csvs round-trip
+    the same way whether a value came from the cache or the API.
     """
     if not cache_path.exists():
         return pd.DataFrame(columns=ADDRESS_KEY + response_columns)
-    return pd.read_csv(cache_path, dtype={col: str for col in ADDRESS_KEY})
+    return pd.read_csv(cache_path, dtype=str)
 
 
 def save_cache(cache_df, cache_path=CACHE_PATH):

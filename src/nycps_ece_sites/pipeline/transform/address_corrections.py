@@ -5,6 +5,49 @@ Format: {schooldbn: {incorrect_address: corrected_address}}
 """
 
 # address replace; if there are any incorrect addresses, replace them here
+replace_address_dict_2026 = {
+    # https://www.myschools.nyc/en/schools/3k/08G778
+    '08G778': {
+        '2108 LACOMBE AVENUE, BROOKLYN, NY 10473':
+        '2108 LACOMBE AVENUE, BRONX, NY 10473'
+    },
+    # https://www.myschools.nyc/en/schools/3k/17KBSP
+    '17KBSP': {
+        '771 CROWN STREET, NEW YORK, NY 11213':
+        '771 CROWN STREET, BROOKLYN, NY 11213'
+    },
+    # https://www.myschools.nyc/en/schools/kindergarten/20K413
+    '20K413': {
+        '280 SENATOR STREET, BROOKLN, NY 11220':
+        '280 SENATOR STREET, BROOKLYN, NY 11220'
+    },
+    # https://www.myschools.nyc/en/schools/3k/24Z123
+    '24Z123': {
+        '54-25 101 STREET, NEW YORK, NY 11368':
+        '54-25 101st STREET, QUEENS, NY 11368'
+    },
+    # https://www.myschools.nyc/en/schools/3k/24Z124
+    '24Z124': {
+        '104-04 CORONA AVENUE, NEW YORK, NY 11368':
+        '104-04 CORONA AVENUE, QUEENS, NY 11368'
+    },
+    # https://www.myschools.nyc/en/schools/3k/24Z125
+    '24Z125': {
+        '108-18 ROOSEVELT AVENUE, NEW YORK, NY 11368':
+        '108-18 ROOSEVELT AVENUE, QUEENS, NY 11368'
+    },
+    # https://www.myschools.nyc/en/schools/pre-k/30Z058
+    '30Z058': {
+        '48-09 CENTER BOULEVARD (Q904 TCU ADDRESS: 5-14 49 AVENUE), QUEENS, NY 11109':
+        '48-09 CENTER BOULEVARD, QUEENS, NY 11109'
+    },
+    # https://www.myschools.nyc/en/schools/3k/31G917
+    '31G917': {
+        '46 B CIRCLE LOOP, STATEN ISLAND, NY 10304':
+        '46B CIRCLE LOOP, STATEN ISLAND, NY 10304'
+    },
+}
+
 replace_address_dict_2025 = {
     # {site : {old_address: new_address}}
     '08G778' : {
@@ -638,6 +681,7 @@ replace_address_dict_2019 = {
 
 # lookup: year -> address replacement dict
 REPLACE_ADDRESS_DICTS = {
+    2026: replace_address_dict_2026,
     2025: replace_address_dict_2025,
     2024: replace_address_dict_2024,
     2023: replace_address_dict_2023,
