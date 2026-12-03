@@ -23,6 +23,11 @@ df = load_sites([2023, 2024, 2025])
 
 The returned DataFrame is at `(schooldbn, admission_process, program_code)` grain and includes geocoded coordinates, community district, and program-level admissions data. 
 
+When updates have been made to this repo, remember to sync:
+
+```sh
+uv sync --upgrade-package nycps-ece-sites
+```
 
 ## Running the pipeline
 
