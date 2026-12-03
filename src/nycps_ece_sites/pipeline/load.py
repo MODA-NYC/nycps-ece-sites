@@ -38,6 +38,6 @@ if __name__ == '__main__':
     df = load_sites(2025)
     print(f'2025: {len(df):,} rows, {len(df.columns)} columns')
 
-    df_multi = load_sites([2024, 2025])
-    print(f'2024-2025: {len(df_multi):,} rows')
+    df_multi = load_sites([2024, 2025, 2026])
+    print(f'2024-2026: {len(df_multi):,} rows')
 # %%
