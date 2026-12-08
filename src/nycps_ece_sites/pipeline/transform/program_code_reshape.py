@@ -56,6 +56,10 @@ def reshape_by_program_code(df, print_output=False):
 
     result = pd.concat(pieces, ignore_index=True)
 
+    # rename `name` column to `program_name` if it exists
+    if 'name' in result.columns:
+        result = result.rename(columns={'name': 'program_name'})
+
     if print_output:
         print(f'Reshaped to {len(result):,} rows by program code')
 
